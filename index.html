@@ -1201,7 +1201,7 @@ window.MINIATURAS = [
    - data-passo="1..n": revela no ritmo da fala; data-passo="0" anima sozinho ao entrar. data-entra escolhe o jeito.
    - data-foco="grupo" + data-foco-em="n": no passo n este item acende e os outros do grupo apagam.
    - data-conta="87" (data-casas="1"): número sobe de 0 até o valor. data-barra / data-barra-v com style="--v:.8": barra cresce.
-   Teclas: setas, espaço, PageUp/PageDown, Home/End, F (tela cheia), P (janela do apresentador). Clique avança. #5 na URL abre o slide 5; <a href="#5"> leva até ele.
+   Teclas: setas, espaço, PageUp/PageDown, Home/End, F (tela cheia), P (faixa de miniaturas embaixo; clique num card para ir ao slide). Clique avança. #5 na URL abre o slide 5; <a href="#5"> leva até ele.
    API: window.motor.ir(n), .avancar(), .voltar(), .total, .atual */
 (() => {
   const palco = document.querySelector('.palco');
@@ -1541,7 +1541,7 @@ body.slide-cheio{padding:0;background:#000}body.slide-cheio .topo,body.slide-che
   menu.className = 'mt-menu';
   menu.innerHTML = `<div class="mt-painel">
   <button data-a="cheia"><span>⛶</span><span class="t-cheia">Tela cheia</span><kbd>F</kbd></button>
-  <button data-a="apres"><span>🖥</span><span>Modo apresentador</span><kbd>P</kbd></button>
+  <button data-a="tira"><span>▦</span><span>Miniaturas dos slides</span><kbd>P</kbd></button>
   <label>Ir para <select>${slides.map((sl, i) => `<option value="${i}">${i + 1}. ${tituloDe(sl).replace(/</g, '&lt;')}</option>`).join('')}</select></label>
   <button data-a="inicio"><span>⏮</span><span>Voltar ao início</span><kbd>Home</kbd></button>
   <div class="dica">Setas ou espaço passam os slides. Esc sai da tela cheia. Este botão some quando o mouse fica parado.</div>
@@ -1555,7 +1555,7 @@ body.slide-cheio{padding:0;background:#000}body.slide-cheio .topo,body.slide-che
     if (!b.dataset.a) { menu.classList.toggle('aberto'); seletor.value = idx; return; }
     menu.classList.remove('aberto');
     if (b.dataset.a === 'cheia') telaCheia();
-    else if (b.dataset.a === 'apres') abrirApresentador();
+    else if (b.dataset.a === 'tira') alternarTira(true);
     else if (b.dataset.a === 'inicio') ir(0, true);
   });
   seletor.addEventListener('change', () => { const n = +seletor.value; menu.classList.remove('aberto'); ir(n, n < idx); });
@@ -1568,6 +1568,42 @@ body.slide-cheio{padding:0;background:#000}body.slide-cheio .topo,body.slide-che
   addEventListener('mousemove', mexeu);
   mexeu();
 
+  // ---------- faixa de miniaturas (tecla P): só os slides embaixo, por cima da apresentação ----------
+  // clicar num card pula para ele; P de novo (ou Esc) esconde. Funciona em tela cheia, na mesma janela.
+  const estiloTira = document.createElement('style');
+  estiloTira.textContent = `
+.mt-tira{position:fixed;left:0;right:0;bottom:0;z-index:55;display:flex;gap:12px;overflow-x:auto;overflow-y:hidden;padding:14px 18px 16px;background:rgba(12,13,17,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,.12);transform:translateY(105%);transition:transform .28s cubic-bezier(.16,1,.3,1);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent;font:500 14px/1.2 system-ui,-apple-system,sans-serif}
+.mt-tira.aberta{transform:none}
+.mt-tira button{flex:0 0 200px;padding:6px 6px 8px;border-radius:10px;border:1.5px solid rgba(255,255,255,.14);background:#1c1d22;color:#d8d8dc;text-align:left;cursor:pointer;position:relative}
+.mt-tira button:hover{border-color:rgba(255,255,255,.45)}
+.mt-tira button.agora{border-color:#E8B84A;color:#E8B84A;background:#26221a}
+.mt-tira .f{display:block;width:100%;aspect-ratio:16/9;border-radius:6px;background:#0d1530 center/cover no-repeat}
+.mt-tira b{position:absolute;left:11px;top:11px;min-width:24px;height:24px;padding:0 5px;border-radius:6px;background:rgba(0,0,0,.8);color:#fff;font:700 14px/24px system-ui,sans-serif;text-align:center}
+.mt-tira span{display:block;margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media print{.mt-tira{display:none!important}}`;
+  document.head.append(estiloTira);
+  const tira = document.createElement('div');
+  tira.className = 'mt-tira';
+  const fotosTira = window.MINIATURAS || [];
+  tira.innerHTML = slides.map((sl, i) => `<button data-i="${i}"><i class="f"${fotosTira[i] ? ` style="background-image:url('${fotosTira[i]}')"` : ''}></i><b>${i + 1}</b><span>${tituloDe(sl).replace(/</g, '&lt;') || 'Slide ' + (i + 1)}</span></button>`).join('');
+  if (!espelho) document.body.append(tira);
+  const marcarTira = () => {
+    tira.querySelectorAll('button').forEach((b) => b.classList.toggle('agora', +b.dataset.i === idx));
+    const atual = tira.querySelector('button.agora');
+    if (atual && tira.classList.contains('aberta')) atual.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  };
+  const alternarTira = (abrir = !tira.classList.contains('aberta')) => { tira.classList.toggle('aberta', abrir); if (abrir) marcarTira(); };
+  tira.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('button');
+    if (!b) return;
+    const n = +b.dataset.i;
+    alternarTira(false);
+    if (n !== idx) ir(n, n < idx);
+  });
+  tira.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tira.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  setInterval(() => { if (tira.classList.contains('aberta')) { const a = tira.querySelector('button.agora'); if (!a || +a.dataset.i !== idx) marcarTira(); } }, 300);
+
   function teclas(e) {
     if (e.target.closest && e.target.closest('input,textarea,[contenteditable]')) return;
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); avancar(); }
@@ -1575,11 +1611,12 @@ body.slide-cheio{padding:0;background:#000}body.slide-cheio .topo,body.slide-che
     else if (e.key === 'Home') ir(0, true);
     else if (e.key === 'End') ir(slides.length - 1);
     else if (e.key === 'f' || e.key === 'F') { if (e.view && e.view !== window) slideCheio(e.view.document); else telaCheia(); }
+    else if (e.key === 'Escape' && tira.classList.contains('aberta')) alternarTira(false);
     else if (e.key === 'Escape' && menu.classList.contains('aberto')) menu.classList.remove('aberto');
-    else if (e.key === 'p' || e.key === 'P') abrirApresentador();
+    else if (e.key === 'p' || e.key === 'P') alternarTira();
   }
   if (!espelho) addEventListener('keydown', teclas);
-  if (!espelho) addEventListener('click', (e) => { if (menu.classList.contains('aberto')) { menu.classList.remove('aberto'); return; } if (!e.target.closest('a,button,input,video,model-viewer')) avancar(); });
+  if (!espelho) addEventListener('click', (e) => { if (menu.classList.contains('aberto')) { menu.classList.remove('aberto'); return; } if (tira.classList.contains('aberta')) { alternarTira(false); return; } if (!e.target.closest('a,button,input,video,model-viewer')) avancar(); });
   let x0 = null;
   if (!espelho) addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
   if (!espelho) addEventListener('touchend', (e) => {
